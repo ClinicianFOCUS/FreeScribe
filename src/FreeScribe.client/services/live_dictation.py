@@ -7,8 +7,10 @@ transcribed and the text is handed on as the next *piece*. Pieces are numbered
 so a caller that polls (the browser extension) can ask for "everything after
 piece n".
 
-Spoken "new line" and "new paragraph" become line breaks. Audio stays in memory
-and is never written to disk.
+Spoken "new line" and "new paragraph" become line breaks, and spoken punctuation
+("period" or "full stop", "comma", "semicolon", "question mark", "exclamation
+mark") becomes the punctuation mark. Audio stays in memory and is never written
+to disk.
 
 Optionally the whole text is tidied by the AI when you stop (punctuation,
 sentence breaks, obvious speech-recognition errors): see :func:`tidy_prompt`
@@ -52,11 +54,75 @@ _NEW_PARAGRAPH = re.compile(r"[\s,.;:]*\b(?:new|next) paragraph\b[\s,.;:]*", re.
 _NEW_LINE = re.compile(r"[\s,.;:]*\b(?:new|next) line\b[\s,.;:]*", re.IGNORECASE)
 
 
+# Spoken punctuation. Speech recognition often adds its own punctuation around the word
+# ("stable, period." / "stable. Period."), so that is swallowed along with it.
+# "colon" is left out on purpose: it is far more often the bowel than the punctuation mark.
+_SPOKEN_MARKS = [
+    (r"full stop", "."),
+    (r"period", "."),
+    (r"comma", ","),
+    (r"semi-?\s?colon", ";"),
+    (r"question mark", "?"),
+    (r"exclamation (?:mark|point)", "!"),
+]
+_SPOKEN_MARK = re.compile(
+    r"[ \t]*[,.;:!?]?[ \t]*\b(" + "|".join(p for p, _ in _SPOKEN_MARKS) + r")\b[,.;:!?]*[ \t]*",
+    re.IGNORECASE)
+
+# "period" is also a noun in charts ("last menstrual period", "period of observation"):
+# it is kept as a word after these words, or when followed by one of the words after them.
+_PERIOD_NOUN_BEFORE = {
+    "a", "an", "the", "this", "that", "each", "every", "per", "her", "his", "their", "my", "your", "first", "last",
+    "next", "previous", "prior", "recent", "same", "short", "long", "brief", "menstrual", "waiting", "trial",
+    "incubation", "refractory", "postpartum", "postoperative", "post-op", "perioperative", "neonatal", "perinatal",
+    "grace", "time", "washout", "observation", "latent", "recovery", "follow-up", "symptom-free", "asymptomatic",
+    "heavy", "light", "painful", "irregular", "missed", "late", "no",
+}
+_PERIOD_NOUN_AFTER = {
+    "of", "pain", "pains", "cramps", "cramping", "was", "is", "has", "had", "started", "began", "ended", "lasted",
+    "lasting", "flow", "bleeding", "since", "and", "or", "for", "in", "with", "without",
+}
+
+
+def _spoken_mark(text: str, m: "re.Match") -> str:
+    word = m.group(1).lower()
+    mark = next(mk for p, mk in _SPOKEN_MARKS if re.fullmatch(p, word))
+    if word == "period":
+        before = re.findall(r"[\w'-]+", text[:m.start(1)])
+        after = re.match(r"\s*([\w'-]+)", text[m.end(1):])
+        if (before and before[-1].lower() in _PERIOD_NOUN_BEFORE) or \
+                (after and after.group(1).lower() in _PERIOD_NOUN_AFTER and not re.match(r"[ \t]*[,.;:!?]", text[m.end(1):])):
+            return m.group(0)       # the noun: leave it as it was said
+    rest = text[m.end():]
+    return mark + (" " if rest and not rest[0].isspace() else "")
+
+
+def _capitalise_sentences(text: str) -> str:
+    """A capital letter after a full stop, question mark or exclamation mark."""
+    return re.sub(r"([.?!][ \t]+)([a-z])", lambda m: m.group(1) + m.group(2).upper(), text)
+
+
+def spoken_punctuation(text: str) -> str:
+    """'period' / 'full stop', 'comma', 'semicolon', 'question mark', 'exclamation mark' as punctuation marks."""
+    if not _SPOKEN_MARK.search(text):
+        return text
+    out, pos = [], 0
+    for m in _SPOKEN_MARK.finditer(text):
+        out.append(text[pos:m.start()])
+        out.append(_spoken_mark(text, m))
+        pos = m.end()
+    out.append(text[pos:])
+    return _capitalise_sentences("".join(out))
+
+
 def spoken_commands(text: str) -> str:
-    """'new paragraph' and 'new line' (with the punctuation speech recognition puts around them) as line breaks."""
+    """
+    'new paragraph' and 'new line' (with the punctuation speech recognition puts around them) as line breaks,
+    and spoken punctuation ('period', 'comma', ...) as punctuation marks.
+    """
     text = _NEW_PARAGRAPH.sub("\n\n", text)
     text = _NEW_LINE.sub("\n", text)
-    return text
+    return spoken_punctuation(text)
 
 
 def join_piece(previous: str, piece: str) -> str:
