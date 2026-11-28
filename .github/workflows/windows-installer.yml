@@ -33,7 +33,7 @@ jobs:
         run: |
           choco install nsis -y --no-progress
           # Compile once against empty placeholder builds so script or plugin problems fail in minutes, not after packaging
-          foreach ($v in 'cpu','nvidia') { New-Item -ItemType Directory -Force "dist\freescribe-client-$v\_internal" | Out-Null; New-Item -ItemType File -Force "dist\freescribe-client-$v\freescribe-client-$v.exe" | Out-Null }
+          foreach ($v in 'cpu','nvidia') { New-Item -ItemType Directory -Force "dist\freescribe-client-$v\_internal" | Out-Null; New-Item -ItemType File -Force "dist\freescribe-client-$v\_internal\placeholder" | Out-Null; New-Item -ItemType File -Force "dist\freescribe-client-$v\freescribe-client-$v.exe" | Out-Null }
           $makensis = Join-Path ${env:ProgramFiles(x86)} 'NSIS\makensis.exe'
           $nsisArgs = @()
           foreach ($dir in Get-ChildItem (Join-Path $pwd 'scripts\nsis-plugins') -Directory) { $nsisArgs += "/X!addplugindir /$($dir.Name) `"$($dir.FullName)`"" }
