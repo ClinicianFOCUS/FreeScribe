@@ -185,3 +185,15 @@ def test_dictate_from_the_start_screen(root, workspace):
     workspace.toggle_dictation()
     assert run_until(root, lambda: not workspace.voice.active)
     assert workspace.dictate_button.winfo_ismapped() and workspace.dictate_button.text in ("Dictate", "")
+
+
+def test_corrections_change_what_was_typed_and_nothing_else(root):
+    box = tk.Text(root)
+    box.insert("1.0", "Before.")
+    box.mark_set("insert", "end-1c")
+    voice = voice_for(root, ["He has a cough.", "comma", "follow hyphen up", "scratch that", "Fever. period"])
+    assert voice.start(box) == ""
+    run_until(root, lambda: "Fever" in box.get("1.0", "end-1c"))
+    assert box.get("1.0", "end-1c") == "Before. He has a cough, fever."
+    voice.cancel()
+    box.destroy()

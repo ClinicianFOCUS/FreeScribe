@@ -186,10 +186,11 @@ tr.off td { opacity: .45; }
         d.error = error.message;
         break;
       }
-      for (const [n, text] of r.pieces) {
+      for (const [n, text, erase] of r.pieces) {
         d.since = n;
+        if (erase && d.text.endsWith(erase)) d.text = d.text.slice(0, -erase.length);
         d.text += text;
-        d.queue.push(text);
+        d.queue.push({ text, erase: erase || "" });
         if (d.onPiece) d.onPiece(d.text);
       }
       d.level = r.level;
@@ -215,7 +216,7 @@ tr.off td { opacity: .45; }
 
   async function typeQueued(d) {
     while (d.queue.length) {
-      const reply = await send({ fs: "dict-insert", text: d.queue[0], sid: d.id });
+      const reply = await send({ fs: "dict-insert", text: d.queue[0].text, erase: d.queue[0].erase, sid: d.id });
       if (!reply.ok || !reply.data.done) {
         d.where = "";
         return;
@@ -224,11 +225,12 @@ tr.off td { opacity: .45; }
       d.typed = true;
       d.frames.add(reply.data.frameId);
       d.where = reply.data.name || "the box";
+      if (reply.data.kept) d.error = "A correction could not remove the earlier words. Check the text.";
     }
   }
 
   async function finishChart(d) {
-    const left = d.queue.join("").trim();
+    const left = d.queue.map((q) => q.text).join("").trim();
     if (left) {
       // Nothing to type into: keep it for the clinician
       showBarMessage("No box to type into, so the text was not typed. Copy it and paste it where it belongs.", "warn", 0, d.text);
@@ -289,7 +291,7 @@ tr.off td { opacity: .45; }
       const tail = d.text.slice(-400);
       html = `<div class="bar" role="status" aria-live="polite"><div class="top">${status}${hint}
           <button class="x" data-do="cancel" title="Cancel (what was typed stays)" aria-label="Cancel">×</button></div>
-        ${tail ? `<div class="text"><bdi>${esc(tail)}</bdi></div>` : `<div class="text"><bdi>Start talking. Pause briefly and the words appear. Say “new line” or “new paragraph” for a break.</bdi></div>`}
+        ${tail ? `<div class="text"><bdi>${esc(tail)}</bdi></div>` : `<div class="text"><bdi>Start talking. Pause briefly and the words appear. Say “period”, “comma”, “new paragraph” or “scratch that”.</bdi></div>`}
         ${live ? `<div class="row"><span class="link">${(window.__fsKeys || {}).dictate ? esc(window.__fsKeys.dictate) + " stops" : ""}</span><span class="spacer"></span>
           <button class="btn ${tidyDefault ? "ghost" : "danger"}" data-do="stop">Stop</button>
           <button class="btn ${tidyDefault ? "danger" : "ghost"}" data-do="stop-tidy" title="The AI fixes punctuation and misheard words; numbers are never changed">Stop &amp; tidy with AI</button></div>` : ""}

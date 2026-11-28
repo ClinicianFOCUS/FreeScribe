@@ -2474,7 +2474,8 @@ def new_live_dictation(on_piece=None):
 
     dictation = LiveDictation(open_microphone_stream, lambda audio: transcribe_audio(audio, keep_loaded=True),
                               is_silent=lambda samples: is_silent(samples, threshold), on_piece=on_piece,
-                              on_finished=finished)
+                              on_finished=finished,
+                              spoken_only=bool(ui_state.get("dictation_spoken_only", False)))
     _mic_users.add(dictation)
     return dictation
 
@@ -3852,6 +3853,8 @@ workspace = Workspace(
         "about": window.open_about,
         "third_party_notices": window.open_third_party_notices,
         "keyboard_shortcuts": lambda: open_keyboard_shortcuts(),
+        "voice_commands": lambda: __import__("UI.VoiceCommandsWindow", fromlist=["x"]).VoiceCommandsWindow.show(
+            root, ui_state),
         "debug_window": window.open_debug_window,
         "manage_recordings": window.open_recordings_manager,
         "manage_logs": window.open_log_window,

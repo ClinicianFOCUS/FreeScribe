@@ -131,9 +131,9 @@ class VoiceTyping:
             d.cancel()
             self._end(call_done=False)
             return
-        for number, piece in d.pieces(self._since):
+        for number, erase, piece in d.edits(self._since):
             self._since = number
-            self._type(piece)
+            self._type(piece, erase)
         if not d.recording and not d.finished:
             self._state("finishing")
         if d.finished:
@@ -141,14 +141,22 @@ class VoiceTyping:
             return
         self._job = self.root.after(POLL_MS, self._poll)
 
-    def _type(self, piece):
+    def _type(self, piece, erase=""):
         w = self.widget
         if isinstance(w, tk.Text):
             disabled = str(w.cget("state")) == "disabled"
             if disabled:
                 return
+            took_back = False
+            if erase:
+                start = f"fs_dictation -{len(erase)}c"
+                # Only what dictation typed, and only while it is still as it was typed
+                if w.get(start, "fs_dictation") == erase:
+                    w.delete(start, "fs_dictation")
+                    took_back = True
             before = w.get("fs_dictation -1c", "fs_dictation")
-            text = _spaced(before, piece)
+            # Once dictation is typing, the spacing comes with the words (a hyphen has none)
+            text = piece if took_back or self._follows(w.get("1.0", "fs_dictation")) else _spaced(before, piece)
             w.insert("fs_dictation", text)
             w.mark_set("insert", "fs_dictation")
             w.see("fs_dictation")
@@ -161,14 +169,28 @@ class VoiceTyping:
                 self._entry_pos = 0
             value = w.get()
             pos = min(self._entry_pos, len(value))
-            text = _spaced(value[:pos], piece.replace("\n", " "))
+            old = erase.replace("\n", " ")
+            took_back = bool(old) and value[:pos].endswith(old)
+            if took_back:
+                w.delete(pos - len(old), pos)
+                pos -= len(old)
+                value = w.get()
+            piece_line = piece.replace("\n", " ")
+            text = piece_line if took_back or self._follows(value[:pos]) else _spaced(value[:pos], piece_line)
             w.insert(pos, text)
             self._entry_pos = pos + len(text)
             w.icursor(self._entry_pos)
             w.xview_moveto(1.0)
         else:
             return
+        if erase and self.text.endswith(erase):
+            self.text = self.text[:-len(erase)]
         self.text += piece
+
+    def _follows(self, before: str) -> bool:
+        """The cursor is right after what dictation has typed so far."""
+        done = self.text if isinstance(self.widget, tk.Text) else self.text.replace("\n", " ")
+        return bool(done) and before.endswith(done[-20:])
 
     def _end(self, call_done):
         if self._job is not None:

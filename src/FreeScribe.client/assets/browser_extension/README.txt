@@ -41,8 +41,11 @@ Dictating into the chart
 - Click in the box where the text should go (the encounter note, a letter, any box of an
   eForm), then press the panel's dictate button (next to Start recording) or Alt+Shift+D.
 - Talk. Each time you pause, the words are typed at the cursor. Click another box while
-  talking and the next words go there, so a form can be dictated box by box. Say "new line"
-  or "new paragraph" for a break.
+  talking and the next words go there, so a form can be dictated box by box.
+- Say punctuation and layout as you go: "period", "comma", "question mark", "colon",
+  "new sentence", "new line", "new paragraph", "bullet point", "next number". Pause and say
+  "scratch that" to remove what you just said, or "stop dictation" to finish. The full list
+  is in FreeScribe under Help > Voice commands.
 - Stop, or "Stop & tidy with AI": the AI fixes punctuation, capital letters and misheard
   words in what was typed. Its version is refused if it changed a number or added or left
   out much, and it only replaces the typed text when that is still unchanged and in one box.

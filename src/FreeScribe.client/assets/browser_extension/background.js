@@ -85,7 +85,7 @@ const panelActions = {
     fields.sort((a, b) => (b.result.focused - a.result.focused) || (b.result.at - a.result.at) ||
       (b.result.big - a.result.big));
     const [typed] = await chrome.scripting.executeScript({
-      target: { tabId: tab.id, frameIds: [fields[0].frameId] }, func: fsDictInsert, args: [msg.text, msg.sid],
+      target: { tabId: tab.id, frameIds: [fields[0].frameId] }, func: fsDictInsert, args: [msg.text, msg.sid, msg.erase || ""],
     });
     return Object.assign({ frameId: fields[0].frameId }, (typed && typed.result) || { done: false });
   },
