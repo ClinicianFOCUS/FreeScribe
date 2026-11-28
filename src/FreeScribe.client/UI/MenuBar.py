@@ -188,6 +188,8 @@ class MenuBar:
             self._add(menu, "eform", "eForm mapper", self._act("open_eform_mapper"))
         if self.has_action("open_browser_extension"):
             self._add(menu, "extension", "Chrome extension", self._act("open_browser_extension"))
+        if self.has_action("voice_commands"):
+            self._add(menu, "voice_commands", "Voice commands…", self._act("voice_commands"))
         beta = tk.Menu(menu, tearoff=0)
         count = 0
         for action, label in (("open_chat", "Chat about this visit"), ("open_oscar_records", "Ask OSCAR records"),
@@ -208,6 +210,8 @@ class MenuBar:
         self._add(menu, "tour", "Quick tour", lambda: show_tour(self.root))
         self._add(menu, "help_guide", "Help guide", self._act("help_guide"))
         self._add(menu, "shortcuts", "Keyboard shortcuts…", self._act("keyboard_shortcuts"))
+        if self.has_action("voice_commands"):
+            self._add(menu, "voice_commands", "Voice commands…", self._act("voice_commands"))
         self._add(menu, "licences", "Third-party licences", self._act("third_party_notices"))
         menu.add_separator()
         self._add(menu, "debug", "Debug window", self._act("debug_window"))

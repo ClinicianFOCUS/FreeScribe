@@ -152,7 +152,7 @@ class VoiceControl:
                     pass
         return {
             "id": dictation_id,
-            "pieces": [[n, text] for n, text in d.pieces(since)],
+            "pieces": [[n, insert, erase] if erase else [n, insert] for n, erase, insert in d.edits(since)],
             "recording": d.recording,
             "finished": d.finished,
             "level": round(d.level, 3),

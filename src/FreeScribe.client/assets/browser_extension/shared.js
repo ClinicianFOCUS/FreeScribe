@@ -371,7 +371,7 @@ const fsUnlinkPatient = () => fsCall("/api/patient", { action: "clear" });
 
 // Types one piece of dictation at the cursor. ``sid`` is the dictation; the text typed for it
 // so far is remembered (in the page only) so the AI-tidied version can replace it at the end.
-function fsDictInsert(text, sid) {
+function fsDictInsert(text, sid, erase) {
   const editable = (e) => !!e && !e.disabled && !e.readOnly && (e.tagName === "TEXTAREA" ||
     (e.tagName === "INPUT" && /^(text|search|)$/i.test(e.type || "")) || e.isContentEditable);
   let el = document.activeElement;
@@ -380,6 +380,23 @@ function fsDictInsert(text, sid) {
   let st = window.__fsDict;
   if (!st || st.sid !== sid) st = window.__fsDict = { sid, spans: [] };
   let span = st.spans[st.spans.length - 1];
+  erase = erase || "";
+  if (el.tagName === "INPUT") {     // one line only: breaks become spaces
+    text = text.replace(/\n+/g, " ");
+    erase = erase.replace(/\n+/g, " ");
+  }
+  let kept = false;     // a correction that could not take the old words back
+  // Spacing before the first words in a place; after that it comes with the words
+  const spaced = (before) => {
+    if (!before || /\s$/.test(before)) return text.replace(/^ +/, "");
+    return /^[\s,.;:?!)\]%-]/.test(text) ? text : " " + text;
+  };
+  // What of ``erase`` this box can give back: only what dictation typed there
+  const mine = () => {
+    if (!span || span.el !== el) return "";
+    for (const old of [erase, erase.replace(/^ +/, "")]) if (old && span.text.endsWith(old)) return old;
+    return "";
+  };
   if (el.isContentEditable) {
     el.focus();
     const sel = window.getSelection();
@@ -392,29 +409,54 @@ function fsDictInsert(text, sid) {
       pre.setEnd(sel.getRangeAt(0).endContainer, sel.getRangeAt(0).endOffset);
       return pre.toString().length;
     };
-    const pre = document.createRange();
-    pre.selectNodeContents(el);
-    pre.setEnd(sel.getRangeAt(0).startContainer, sel.getRangeAt(0).startOffset);
-    const before = pre.toString();
-    if (!before || /\s$/.test(before)) text = text.replace(/^ +/, "");
-    else if (!/^[\s,.;:?!]/.test(text)) text = " " + text;
+    const upTo = () => {
+      const pre = document.createRange();
+      pre.selectNodeContents(el);
+      pre.setEnd(sel.getRangeAt(0).startContainer, sel.getRangeAt(0).startOffset);
+      return pre.toString();
+    };
+    let follows = !!span && span.el === el && span.end === upTo().length;
+    let removed = false;
+    const old = follows ? mine() : "";
+    if (old && sel.modify) {
+      const caret = sel.getRangeAt(0).cloneRange();
+      for (let i = 0; i < old.length; i++) sel.modify("extend", "backward", "character");
+      const flat = (v) => v.replace(/\u00a0/g, " ").replace(/\s+/g, " ");
+      if (flat(sel.toString()) === flat(old) && document.execCommand("delete")) {
+        removed = true;
+        span.text = span.text.slice(0, -old.length);
+        span.end = offset();
+      } else {
+        sel.removeAllRanges();
+        sel.addRange(caret);
+      }
+    }
+    kept = !!erase && !removed;
+    const before = upTo();
+    if (!follows) text = spaced(before);
     const at = before.length;
-    if (!span || span.el !== el || span.end !== at) {
+    if (!span || span.el !== el || (!removed && span.end !== at)) {
       span = { el, text: "", start: at, end: at };
       st.spans.push(span);
     }
-    if (!document.execCommand("insertText", false, text)) return { done: false };
+    if (text && !document.execCommand("insertText", false, text)) return { done: false };
     span.text += text;
     span.end = offset();
   } else {
     const value = el.value || "";
-    const at = el.selectionStart ?? value.length;
+    let at = el.selectionStart ?? value.length;
     const end = el.selectionEnd ?? at;
-    const before = value.slice(0, at);
-    if (!before || /\s$/.test(before)) text = text.replace(/^ +/, "");
-    else if (!/^[\s,.;:?!]/.test(text)) text = " " + text;
+    const follows = !!span && span.el === el && span.start + span.text.length === at;
+    const old = follows && at === end ? mine() : "";
+    const removed = !!old && value.slice(0, at).endsWith(old);
+    if (removed) {
+      at -= old.length;
+      span.text = span.text.slice(0, -old.length);
+    }
+    kept = !!erase && !removed;
+    if (!follows) text = spaced(value.slice(0, at));
     if (el.maxLength > 0) text = text.slice(0, Math.max(0, el.maxLength - (value.length - (end - at))));
-    if (!text) return { done: true, full: true, name: el.name || el.id || el.tagName.toLowerCase() };
+    if (!text && !removed) return { done: true, kept, full: !kept, name: el.name || el.id || el.tagName.toLowerCase() };
     if (!span || span.el !== el || span.start + span.text.length !== at) {
       span = { el, text: "", start: at };
       st.spans.push(span);
@@ -434,7 +476,7 @@ function fsDictInsert(text, sid) {
     el.getAttribute("title") || el.getAttribute("placeholder") || "";
   const label = named || (big && /note/i.test((el.name || "") + (el.id || "")) ? "the note" : words(el.name || el.id)) ||
     (big ? "the text box" : "the box");
-  return { done: true, name: String(label).slice(0, 60), spans: st.spans.length };
+  return { done: true, kept, name: String(label).slice(0, 60), spans: st.spans.length };
 }
 
 // Replaces the dictation ``sid`` typed in this frame with ``tidied`` when it was typed in one

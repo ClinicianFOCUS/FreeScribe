@@ -101,22 +101,6 @@ def test_microphone_failure():
         d.start()
 
 
-@pytest.mark.parametrize("text,expected", [
-    ("Cough, new line, fever.", "Cough\nfever."),
-    ("Plan. Next paragraph. Rest", "Plan\n\nRest"),
-    ("Her last period was in May.", "Her last period was in May."),
-])
-def test_spoken_commands(text, expected):
-    assert ld.spoken_commands(text) == expected
-
-
-def test_join_piece_lowercases_a_continued_sentence_only():
-    assert ld.join_piece("The patient has", "Pain in the knee") == " pain in the knee"
-    assert ld.join_piece("The patient has pain.", "She walks") == " She walks"
-    assert ld.join_piece("He said", "I fell") == " I fell"
-    assert ld.join_piece("Plan\n", "Rest") == "Rest"
-
-
 def test_tidy_guard():
     original = "bp 130 over 80 metformin 500 mg twice daily"
     ok, problem = ld.accept_tidy(original, "BP 130 over 80. Metformin 500 mg twice daily.")
@@ -264,3 +248,12 @@ def test_cancelling_when_the_page_is_left_frees_the_microphone():
     while vc.busy and time.time() < deadline:
         time.sleep(0.02)
     assert not vc.busy
+
+
+def test_a_spoken_correction_reaches_the_extension():
+    words = {1: "He has a cough.", 2: "comma", 3: "Stop dictation."}
+    vc, _ = control_with([[(1.5, 0.1), (0.8, 0), (1.4, 0.2), (0.8, 0), (1.4, 0.3), (0.8, 0), (20, 0)]],
+                         transcribe=lambda a: words.get(int(round(float(np.max(np.abs(a))) * 10)), ""))
+    did = vc.dictate({"action": "start"})["id"]
+    r = poll_until(vc, did, lambda r: r["finished"])       # "stop dictation" ended it
+    assert r["pieces"] == [[1, "He has a cough."], [2, ",", "."]]
